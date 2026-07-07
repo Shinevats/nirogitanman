@@ -2,9 +2,9 @@ import React, { useState } from 'react';
 import {
   Leaf, LayoutDashboard, Calendar, MessageCircle, Salad,
   Pill, FileText, Settings, LogOut, Users, Activity, Brain,
-  Stethoscope, ChevronRight, Bell, Search, TrendingUp,
-  Clock, CheckCircle2, AlertCircle, HeartPulse, Utensils,
-  BookOpen, Send, User, Plus
+  ChevronRight, Bell, Search, TrendingUp,
+  Clock, AlertCircle, HeartPulse,
+  Send, Plus
 } from 'lucide-react';
 import { type UserRole } from '../App';
 import './Dashboard.css';
@@ -246,8 +246,12 @@ const ConsultationsPage: React.FC<{role: UserRole}> = ({ role }) => {
     <div className="page-content">
       <div className="page-title-row">
         <div>
-          <h1 className="page-title">Consultations</h1>
-          <p className="page-sub">Book expert consultations or manage your schedule</p>
+          <h1 className="page-title">{role === 'doctor' ? 'Doctor Consultations' : 'Consultations'}</h1>
+          <p className="page-sub">
+            {role === 'doctor'
+              ? 'Manage patient appointments and schedule'
+              : 'Book expert consultations or manage your schedule'}
+          </p>
         </div>
       </div>
 
@@ -268,7 +272,9 @@ const ConsultationsPage: React.FC<{role: UserRole}> = ({ role }) => {
                 <span>⭐ {d.rating}</span>
                 <span className="avail-pill">✓ {d.avail}</span>
               </div>
-              <button className="btn btn-primary btn-full">Book Now</button>
+              <button className="btn btn-primary btn-full">
+                {role === 'doctor' ? 'Start Consult' : 'Book Now'}
+              </button>
             </div>
           ))}
         </div>
