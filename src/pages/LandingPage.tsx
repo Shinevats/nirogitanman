@@ -217,9 +217,13 @@ const LandingPage: React.FC<Props> = ({ onOpenAuth }) => {
           <div className="hero-image-col fade-up-2">
             <div className="hero-img-wrap float">
               <img
-                src="https://images.unsplash.com/photo-1515377905703-c4788e51af15?q=80&w=900&auto=format&fit=crop"
+                src="/images/hero.jpg"
                 alt="Ayurveda holistic health"
                 className="hero-img"
+                width="900"
+                height="1125"
+                loading="eager"
+                fetchPriority="high"
               />
               <div className="hero-card card-ai">
                 <Brain size={18} className="card-icon" />
@@ -283,9 +287,12 @@ const LandingPage: React.FC<Props> = ({ onOpenAuth }) => {
           <div className="about-img-col">
             <div className="about-img-wrap">
               <img
-                src="https://images.unsplash.com/photo-1506126613408-eca07ce68773?q=80&w=900&auto=format&fit=crop"
+                src="/images/about.jpg"
                 alt="Wellness and Ayurveda"
                 className="about-img"
+                width="900"
+                height="1125"
+                loading="lazy"
               />
               <div className="about-badge">
                 <HeartPulse size={22} className="badge-ico" />
