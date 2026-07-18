@@ -171,8 +171,11 @@ const LandingPage: React.FC<Props> = ({ onOpenAuth }) => {
             <a href="#about" onClick={() => setMobileOpen(false)}>About Us</a>
             <a href="#pricing" onClick={() => setMobileOpen(false)}>Pricing</a>
             <a href="#contact" onClick={() => setMobileOpen(false)}>Contact</a>
+            <button className="btn btn-outline" style={{marginTop: '1rem'}} onClick={() => { setMobileOpen(false); onOpenAuth(); }}>
+              Login
+            </button>
             <button className="btn btn-primary" onClick={() => { setMobileOpen(false); onOpenAuth(); }}>
-              Get Started
+              Sign Up
             </button>
           </div>
         )}
@@ -217,13 +220,14 @@ const LandingPage: React.FC<Props> = ({ onOpenAuth }) => {
           <div className="hero-image-col fade-up-2">
             <div className="hero-img-wrap float">
               <img
-                src="/images/hero.jpg"
-                alt="Ayurveda holistic health"
+                src="https://images.unsplash.com/photo-1579684385127-1ef15d508118?w=900&q=80"
+                alt="Healthcare Professional"
                 className="hero-img"
                 width="900"
                 height="1125"
                 loading="eager"
                 fetchPriority="high"
+                style={{objectFit: 'cover', borderRadius: 'var(--r-xl)'}}
               />
               <div className="hero-card card-ai">
                 <Brain size={18} className="card-icon" />
@@ -287,12 +291,13 @@ const LandingPage: React.FC<Props> = ({ onOpenAuth }) => {
           <div className="about-img-col">
             <div className="about-img-wrap">
               <img
-                src="/images/about.jpg"
-                alt="Wellness and Ayurveda"
+                src="https://images.unsplash.com/photo-1576091160550-2173ff9e5684?w=800&q=80"
+                alt="Healthcare Technology"
                 className="about-img"
                 width="900"
                 height="1125"
                 loading="lazy"
+                style={{ borderRadius: 'var(--r-lg)', objectFit: 'cover' }}
               />
               <div className="about-badge">
                 <HeartPulse size={22} className="badge-ico" />
@@ -416,25 +421,34 @@ const LandingPage: React.FC<Props> = ({ onOpenAuth }) => {
               <div className="contact-item"><MapPin size={20} /> New Delhi, India</div>
             </div>
           </div>
-          <form className="card contact-form" onSubmit={e => e.preventDefault()}>
+          <form 
+            className="card contact-form" 
+            onSubmit={e => {
+              e.preventDefault();
+              const formData = new FormData(e.currentTarget);
+              const subject = encodeURIComponent('Inquiry from NirogiTanman');
+              const body = encodeURIComponent(`Name: ${formData.get('fname')} ${formData.get('lname')}\nEmail: ${formData.get('email')}\n\nMessage:\n${formData.get('message')}`);
+              window.location.href = `mailto:hello@nirogitanman.com?subject=${subject}&body=${body}`;
+            }}
+          >
             <h3 style={{marginBottom:'1.5rem'}}>Send Us a Message</h3>
             <div className="form-row">
               <div className="form-group">
                 <label>First Name</label>
-                <input type="text" placeholder="Rahul" className="form-input" />
+                <input type="text" name="fname" placeholder="Rahul" className="form-input" required />
               </div>
               <div className="form-group">
                 <label>Last Name</label>
-                <input type="text" placeholder="Sharma" className="form-input" />
+                <input type="text" name="lname" placeholder="Sharma" className="form-input" required />
               </div>
             </div>
             <div className="form-group">
               <label>Email</label>
-              <input type="email" placeholder="rahul@example.com" className="form-input" />
+              <input type="email" name="email" placeholder="rahul@example.com" className="form-input" required />
             </div>
             <div className="form-group">
               <label>Message</label>
-              <textarea placeholder="How can we help you?" className="form-input form-textarea" rows={4} />
+              <textarea name="message" placeholder="How can we help you?" className="form-input form-textarea" rows={4} required />
             </div>
             <button className="btn btn-primary btn-full" type="submit">
               Send Message <ArrowRight size={18} />

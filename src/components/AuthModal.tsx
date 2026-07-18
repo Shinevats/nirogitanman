@@ -115,19 +115,23 @@ const AuthModal: React.FC<Props> = ({ onClose, onLogin }) => {
           )}
         </p>
 
-        <div className="modal-divider"><span>— or try a demo role (no account) —</span></div>
+        {import.meta.env.DEV && (
+          <>
+            <div className="modal-divider"><span>— 🧪 Dev only: demo roles (no account) —</span></div>
 
-        <div className="role-btns">
-          <button className="role-btn doctor-btn" onClick={() => onLogin('doctor')} type="button">
-            <Stethoscope size={18}/> Demo as Doctor
-          </button>
-          <button className="role-btn free-btn" onClick={() => onLogin('free')} type="button">
-            <User size={18}/> Demo as Free User
-          </button>
-          <button className="role-btn paid-btn" onClick={() => onLogin('paid')} type="button">
-            <Crown size={18}/> Demo as Paid User
-          </button>
-        </div>
+            <div className="role-btns">
+              <button className="role-btn doctor-btn" onClick={() => onLogin('doctor')} type="button">
+                <Stethoscope size={18}/> Demo as Doctor
+              </button>
+              <button className="role-btn free-btn" onClick={() => onLogin('free')} type="button">
+                <User size={18}/> Demo as Free User
+              </button>
+              <button className="role-btn paid-btn" onClick={() => onLogin('paid')} type="button">
+                <Crown size={18}/> Demo as Paid User
+              </button>
+            </div>
+          </>
+        )}
 
         <p className="modal-footnote">By continuing, you agree to our <a href="#">Terms</a> and <a href="#">Privacy Policy</a>.</p>
       </div>

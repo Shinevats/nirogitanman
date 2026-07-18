@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import LandingPage from './pages/LandingPage';
 import Dashboard from './pages/Dashboard';
 import AuthModal from './components/AuthModal';
+import PrakritiQuiz from './pages/PrakritiQuiz';
 import { supabase } from './lib/supabaseClient';
 import './App.css';
 
@@ -10,12 +11,17 @@ export type UserRole = 'guest' | 'doctor' | 'free' | 'paid';
 function App() {
   const [path, setPath] = useState(window.location.pathname);
   const [role, setRole] = useState<UserRole>('guest');
-  const [activePage, setActivePage] = useState('overview');
+  const [activePage, setActivePage] = useState(() => new URLSearchParams(window.location.search).get('page') || 'overview');
   const [authOpen, setAuthOpen] = useState(false);
   const [checkingSession, setCheckingSession] = useState(true);
+  const [needsQuiz, setNeedsQuiz] = useState(false);
 
   useEffect(() => {
-    const onChange = () => setPath(window.location.pathname);
+    const onChange = () => {
+      setPath(window.location.pathname);
+      const page = new URLSearchParams(window.location.search).get('page');
+      if (page) setActivePage(page);
+    };
     window.addEventListener('popstate', onChange);
     return () => window.removeEventListener('popstate', onChange);
   }, []);
@@ -23,24 +29,35 @@ function App() {
   // Restore an existing Supabase session on page load/refresh,
   // and keep role in sync if the user logs in/out in another tab.
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    supabase.auth.getSession().then(async ({ data: { session } }) => {
       if (session?.user) {
-        const restoredRole = (session.user.user_metadata?.role as UserRole) || 'free';
+        // Read role from profiles table (source of truth), fallback to user_metadata
+        const { data: profile } = await supabase.from('profiles').select('role, prakriti_type').eq('id', session.user.id).single();
+        const restoredRole: UserRole = (profile?.role as UserRole) || (session.user.user_metadata?.role as UserRole) || 'free';
         setRole(restoredRole);
+        if (restoredRole !== 'doctor' && restoredRole !== 'guest') {
+          if (!profile?.prakriti_type) setNeedsQuiz(true);
+        }
         if (window.location.pathname === '/') {
-          navigate('/dashboard');
+          navigate(`/dashboard?page=${activePage}`);
         }
       }
       setCheckingSession(false);
     });
 
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: listener } = supabase.auth.onAuthStateChange(async (_event, session) => {
       if (session?.user) {
-        const newRole = (session.user.user_metadata?.role as UserRole) || 'free';
+        // Read role from DB profiles table on every auth state change
+        const { data: profile } = await supabase.from('profiles').select('role, prakriti_type').eq('id', session.user.id).single();
+        const newRole: UserRole = (profile?.role as UserRole) || (session.user.user_metadata?.role as UserRole) || 'free';
         setRole(newRole);
-        navigate('/dashboard');
+        if (newRole !== 'doctor' && newRole !== 'guest') {
+          if (!profile?.prakriti_type) setNeedsQuiz(true); else setNeedsQuiz(false);
+        }
+        navigate(`/dashboard?page=overview`);
       } else {
         setRole('guest');
+        setNeedsQuiz(false);
       }
     });
 
@@ -55,7 +72,12 @@ function App() {
   const handleLogin = (r: 'doctor' | 'free' | 'paid') => {
     setRole(r);
     setAuthOpen(false);
-    navigate('/dashboard');
+    if (r !== 'doctor') {
+      // For demo buttons, we'll just show the dashboard immediately, 
+      // but real auth will trigger onAuthStateChange which checks quiz status.
+      if (r === 'free' || r === 'paid') setNeedsQuiz(true); // Demo mode forces quiz if not logged in
+    }
+    navigate('/dashboard?page=overview');
     setActivePage('overview');
   };
 
@@ -78,11 +100,26 @@ function App() {
   }
 
   if (path.startsWith('/dashboard')) {
+    if (needsQuiz) {
+      return (
+        <PrakritiQuiz 
+          role={role} 
+          onComplete={() => {
+            setNeedsQuiz(false);
+            navigate('/dashboard');
+          }} 
+        />
+      );
+    }
+
     return (
       <Dashboard
         role={role}
         activePage={activePage}
-        onPageChange={setActivePage}
+        onPageChange={(p) => {
+          setActivePage(p);
+          window.history.pushState({}, '', `/dashboard?page=${p}`);
+        }}
         onLogout={handleLogout}
       />
     );

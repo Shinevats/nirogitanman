@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Leaf, LayoutDashboard, Calendar, MessageCircle, Salad,
   Pill, FileText, Settings, LogOut, Users, Activity, Brain,
@@ -7,6 +7,9 @@ import {
   Send, Plus
 } from 'lucide-react';
 import { type UserRole } from '../App';
+import { db, type Doctor, type Appointment } from '../lib/db';
+import { supabase } from '../lib/supabaseClient';
+import { askGemini } from '../lib/gemini';
 import './Dashboard.css';
 
 interface Props {
@@ -18,26 +21,38 @@ interface Props {
 
 /* ── OVERVIEW PAGE ── */
 const OverviewPage: React.FC<{role: UserRole}> = ({ role }) => {
+  const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const [statsData, setStatsData] = useState({ consults: 0, daysActive: 1 });
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (session?.user) {
+        db.getMyAppointments(session.user.id, role).then(appts => {
+          setAppointments(appts);
+          setStatsData(prev => ({ ...prev, consults: appts.length }));
+        });
+        
+        // Calculate days active
+        const created = new Date(session.user.created_at);
+        const days = Math.max(1, Math.floor((Date.now() - created.getTime()) / (1000 * 3600 * 24)));
+        setStatsData(prev => ({ ...prev, daysActive: days }));
+      }
+    });
+  }, [role]);
+
   const doctorStats = [
     { label: 'Total Patients', value: '128', icon: <Users size={22}/>, color: '#3D6B35', bg: '#E8F0E6' },
-    { label: "Today's Consults", value: '8', icon: <Calendar size={22}/>, color: '#1D6FA4', bg: '#E3F2FD' },
+    { label: "Today's Consults", value: statsData.consults.toString(), icon: <Calendar size={22}/>, color: '#1D6FA4', bg: '#E3F2FD' },
     { label: 'Pending Reports', value: '5', icon: <AlertCircle size={22}/>, color: '#C8872A', bg: '#FDF3E3' },
     { label: 'Avg. Rating', value: '4.9★', icon: <HeartPulse size={22}/>, color: '#9B59B6', bg: '#F5EEF8' },
   ];
   const userStats = [
     { label: 'Health Score', value: '78/100', icon: <Activity size={22}/>, color: '#3D6B35', bg: '#E8F0E6' },
-    { label: 'Consultations', value: '3', icon: <Calendar size={22}/>, color: '#1D6FA4', bg: '#E3F2FD' },
+    { label: 'Consultations', value: statsData.consults.toString(), icon: <Calendar size={22}/>, color: '#1D6FA4', bg: '#E3F2FD' },
     { label: 'AI Chat Sessions', value: '12', icon: <Brain size={22}/>, color: '#C8872A', bg: '#FDF3E3' },
-    { label: 'Days Active', value: '21', icon: <TrendingUp size={22}/>, color: '#9B59B6', bg: '#F5EEF8' },
+    { label: 'Days Active', value: statsData.daysActive.toString(), icon: <TrendingUp size={22}/>, color: '#9B59B6', bg: '#F5EEF8' },
   ];
   const stats = role === 'doctor' ? doctorStats : userStats;
-
-  const appointments = [
-    { name: 'Priya Sharma', time: '10:00 AM', type: 'Video Call', status: 'confirmed' },
-    { name: 'Rahul Verma', time: '11:30 AM', type: 'Chat', status: 'pending' },
-    { name: 'Anjali Singh', time: '2:00 PM', type: 'Video Call', status: 'confirmed' },
-    { name: 'Dev Patel', time: '4:30 PM', type: 'Chat', status: 'cancelled' },
-  ];
 
   const healthTips = [
     { title: 'Morning Routine', desc: 'Start with warm lemon water and 10 min yoga for best results.', icon: '🌅' },
@@ -82,16 +97,21 @@ const OverviewPage: React.FC<{role: UserRole}> = ({ role }) => {
             <span className="view-all">View all <ChevronRight size={14}/></span>
           </div>
           <div className="appt-list">
-            {appointments.map(a => (
-              <div className="appt-item" key={a.name}>
-                <div className="appt-avatar">{a.name.charAt(0)}</div>
-                <div className="appt-info">
-                  <div className="appt-name">{a.name}</div>
-                  <div className="appt-meta"><Clock size={12}/> {a.time} · {a.type}</div>
+            {appointments.slice(0, 4).map(a => {
+              const displayName = role === 'doctor' ? a.profiles?.full_name || 'Patient' : a.doctors?.name || 'Doctor';
+              const displayTime = new Date(a.appointment_date).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+              return (
+                <div className="appt-item" key={a.id}>
+                  <div className="appt-avatar">{displayName.charAt(0)}</div>
+                  <div className="appt-info">
+                    <div className="appt-name">{displayName}</div>
+                    <div className="appt-meta"><Clock size={12}/> {displayTime} · {a.type}</div>
+                  </div>
+                  <span className={`status-badge status-${a.status}`}>{a.status}</span>
                 </div>
-                <span className={`status-badge status-${a.status}`}>{a.status}</span>
-              </div>
-            ))}
+              );
+            })}
+            {appointments.length === 0 && <div style={{color: '#666', fontSize:'0.9rem'}}>No appointments today.</div>}
           </div>
         </div>
 
@@ -148,39 +168,45 @@ const ChatbotPage: React.FC = () => {
     'What yoga poses help with stress?',
   ];
 
-  const botReplies: Record<string, string> = {
-    'ashwagandha': 'Ashwagandha (Withania somnifera) is an adaptogenic herb known for: ✅ Reducing cortisol (stress hormone), ✅ Improving stamina and energy, ✅ Supporting thyroid function, ✅ Enhancing memory and cognition. Recommended dose: 300-500mg of root extract daily. Always consult a doctor before starting supplements.',
-    'vata': 'For a Vata Prakriti diet, focus on warm, moist, and grounding foods: 🍲 Warm soups and stews, 🫚 Healthy fats (ghee, sesame oil), 🍚 Sweet, sour, and salty tastes, 🌾 Cooked grains like rice and oats. Avoid raw vegetables, cold drinks, and dry/crunchy foods.',
-    'cold': 'Effective Ayurvedic remedies for cold & cough: 🍯 Honey + ginger juice (1 tsp each) twice daily, 🌿 Tulsi (Holy Basil) tea — 5-6 leaves in hot water, 🧄 Garlic milk — boil 3 garlic cloves in milk, 💨 Steam inhalation with eucalyptus oil. Rest well and stay hydrated!',
-    'yoga': 'Yoga poses for stress relief: 🧘 Child\'s Pose (Balasana) — 5 mins, 🌊 Cat-Cow Pose (Marjaryasana) — 10 cycles, 🌿 Legs Up the Wall (Viparita Karani) — 10 mins, 🕊️ Corpse Pose (Savasana) — 10 mins. Practice pranayama: Anulom Vilom and Bhramari breathing are excellent for calming the mind.',
-  };
 
-  const sendMessage = (text: string = input) => {
+
+
+  const sendMessage = async (text: string = input) => {
     if (!text.trim()) return;
     const userMsg = { from: 'user', text };
     setMessages(prev => [...prev, userMsg]);
     setInput('');
     setTyping(true);
 
-    setTimeout(() => {
-      const lower = text.toLowerCase();
-      let reply = 'That\'s a great question! Based on Ayurvedic principles and modern wellness science, I recommend consulting with one of our qualified doctors for a personalised assessment. In the meantime, focus on regular sleep, balanced meals, and daily movement. Would you like me to book a consultation for you?';
-      for (const key of Object.keys(botReplies)) {
-        if (lower.includes(key)) { reply = botReplies[key]; break; }
+    try {
+      const response = await askGemini(text, `Prakriti: unknown`); // Ideally pass real prakriti
+      setMessages(prev => [...prev, { from: 'bot', text: response }]);
+      
+      // Save to db
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.user) {
+        await db.saveRecommendation(session.user.id, text, response);
       }
-      setMessages(prev => [...prev, { from: 'bot', text: reply }]);
+    } catch (e) {
+      console.error(e);
+      setMessages(prev => [...prev, { from: 'bot', text: 'Sorry, I encountered an error. Please try again.' }]);
+    } finally {
       setTyping(false);
-    }, 1200);
+    }
   };
 
   return (
     <div className="page-content">
       <div className="page-title-row">
         <div>
-          <h1 className="page-title">AI Health Bot</h1>
-          <p className="page-sub">Powered by Ayurvedic knowledge & modern medicine</p>
+          <h1 className="page-title">AI Health Assistant</h1>
+          <p className="page-sub">Ask questions, get remedies, and learn about Ayurveda</p>
         </div>
-        <span className="status-pill online">● Online</span>
+        <div className="status-pill online"><div className="meal-dot" style={{display:'inline-block',marginRight:5}}/> Online</div>
+      </div>
+      
+      <div style={{background:'#FEF2F2',color:'#991B1B',padding:'1rem',borderRadius:'var(--r-md)',marginBottom:'1.5rem',fontSize:'0.85rem',border:'1px solid #FEE2E2'}}>
+        <strong>Disclaimer:</strong> NirogiBot provides general wellness information only. It is not a substitute for professional medical advice, diagnosis, or treatment.
       </div>
 
       <div className="chatbot-layout">
@@ -230,17 +256,47 @@ const ChatbotPage: React.FC = () => {
 
 /* ── CONSULTATIONS PAGE ── */
 const ConsultationsPage: React.FC<{role: UserRole}> = ({ role }) => {
-  const doctors = [
-    { name: 'Dr. Arjun Mehta', spec: 'Ayurvedic Physician', exp: '12 yrs', rating: 4.9, avail: 'Today', avatar: 'AM' },
-    { name: 'Dr. Sunita Rao', spec: 'Nutritionist & Naturopath', exp: '8 yrs', rating: 4.8, avail: 'Tomorrow', avatar: 'SR' },
-    { name: 'Dr. Vikram Singh', spec: 'General Physician', exp: '15 yrs', rating: 4.7, avail: 'Today', avatar: 'VS' },
-    { name: 'Dr. Kavitha Nair', spec: 'Panchakarma Specialist', exp: '10 yrs', rating: 4.9, avail: 'Today', avatar: 'KN' },
-  ];
-  const myConsults = [
-    { doctor: 'Dr. Arjun Mehta', date: 'Jul 10, 2025', status: 'upcoming', type: 'Video' },
-    { doctor: 'Dr. Sunita Rao', date: 'Jun 28, 2025', status: 'completed', type: 'Chat' },
-    { doctor: 'Dr. Vikram Singh', date: 'Jun 15, 2025', status: 'completed', type: 'Video' },
-  ];
+  const [doctors, setDoctors] = useState<Doctor[]>([]);
+  const [myConsults, setMyConsults] = useState<Appointment[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session?.user) return;
+
+        const docs = await db.getDoctors();
+        setDoctors(docs);
+
+        const consults = await db.getMyAppointments(session.user.id, role);
+        setMyConsults(consults);
+      } catch (err) {
+        console.error('Error fetching consultations:', err);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchData();
+  }, [role]);
+
+  const handleBook = async (docId: string) => {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.user) return alert('Please login to book');
+      // Simple mockup date tomorrow
+      const tomorrow = new Date();
+      tomorrow.setDate(tomorrow.getDate() + 1);
+      await db.bookAppointment(session.user.id, docId, tomorrow, 'Video Call');
+      alert('Booked successfully!');
+      // Refresh
+      const consults = await db.getMyAppointments(session.user.id, role);
+      setMyConsults(consults);
+    } catch (err) {
+      console.error(err);
+      alert('Failed to book');
+    }
+  };
 
   return (
     <div className="page-content">
@@ -255,72 +311,126 @@ const ConsultationsPage: React.FC<{role: UserRole}> = ({ role }) => {
         </div>
       </div>
 
-      <div className="consult-tabs">
-        <div className="section-tag" style={{marginBottom:'1.5rem'}}>Available Doctors</div>
-        <div className="doctors-grid">
-          {doctors.map(d => (
-            <div className="doctor-card" key={d.name}>
-              <div className="doc-header">
-                <div className="doc-avatar">{d.avatar}</div>
-                <div>
-                  <div className="doc-name">{d.name}</div>
-                  <div className="doc-spec">{d.spec}</div>
+      {loading ? (
+        <div style={{padding: '2rem'}}>Loading...</div>
+      ) : (
+        <div className="consult-tabs">
+          <div className="section-tag" style={{marginBottom:'1.5rem'}}>Available Doctors</div>
+          <div className="doctors-grid">
+            {doctors.map(d => (
+              <div className="doctor-card" key={d.id}>
+                <div className="doc-header">
+                  <div className="doc-avatar">{d.avatar_initials}</div>
+                  <div>
+                    <div className="doc-name">{d.name}</div>
+                    <div className="doc-spec">{d.specialization}</div>
+                  </div>
                 </div>
+                <div className="doc-meta">
+                  <span><Clock size={14}/> {d.experience}</span>
+                  <span>⭐ {d.rating}</span>
+                  <span className="avail-pill">✓ {d.availability}</span>
+                </div>
+                <button className="btn btn-primary btn-full" onClick={() => handleBook(d.id)}>
+                  {role === 'doctor' ? 'Start Consult' : 'Book Now'}
+                </button>
               </div>
-              <div className="doc-meta">
-                <span><Clock size={14}/> {d.exp} exp</span>
-                <span>⭐ {d.rating}</span>
-                <span className="avail-pill">✓ {d.avail}</span>
-              </div>
-              <button className="btn btn-primary btn-full">
-                {role === 'doctor' ? 'Start Consult' : 'Book Now'}
-              </button>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
 
-        <div className="section-tag" style={{margin:'2.5rem 0 1.5rem'}}>My Consultations</div>
-        <div className="consult-table">
-          {myConsults.map(c => (
-            <div className="consult-row" key={c.date}>
-              <div className="consult-doc">{c.doctor}</div>
-              <div className="consult-date"><Clock size={14}/> {c.date}</div>
-              <div className="consult-type">{c.type}</div>
-              <span className={`status-badge status-${c.status}`}>{c.status}</span>
-              {c.status === 'completed' && <button className="btn btn-outline btn-sm-2">View Notes</button>}
-            </div>
-          ))}
+          <div className="section-tag" style={{margin:'2.5rem 0 1.5rem'}}>My Consultations</div>
+          <div className="consult-table">
+            {myConsults.map(c => {
+              const displayDate = new Date(c.appointment_date).toLocaleDateString();
+              const displayName = role === 'doctor' ? c.profiles?.full_name || 'Patient' : c.doctors?.name;
+              return (
+                <div className="consult-row" key={c.id}>
+                  <div className="consult-doc">{displayName}</div>
+                  <div className="consult-date"><Clock size={14}/> {displayDate}</div>
+                  <div className="consult-type">{c.type}</div>
+                  <span className={`status-badge status-${c.status}`}>{c.status}</span>
+                  {c.status === 'completed' && <button className="btn btn-outline btn-sm-2">View Notes</button>}
+                </div>
+              );
+            })}
+            {myConsults.length === 0 && <div style={{padding: '1rem', color: '#666'}}>No consultations yet.</div>}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 };
 
 /* ── DIET PLANNER PAGE ── */
 const DietPlannerPage: React.FC = () => {
-  const meals = {
-    Breakfast: [
-      { name: 'Warm lemon water', cal: 5, note: 'Empty stomach' },
-      { name: 'Oats with dates & ghee', cal: 320, note: 'Slow release energy' },
-      { name: 'Tulsi green tea', cal: 5, note: 'Immunity boost' },
-    ],
-    Lunch: [
-      { name: 'Brown rice (1 cup)', cal: 216, note: 'Complex carbs' },
-      { name: 'Moong dal tadka', cal: 180, note: 'High protein' },
-      { name: 'Seasonal sabzi + salad', cal: 120, note: 'Raw fibre' },
-      { name: 'Buttermilk (chaas)', cal: 40, note: 'Probiotic' },
-    ],
-    Dinner: [
-      { name: 'Khichdi (rice + dal)', cal: 340, note: 'Easy to digest' },
-      { name: 'Steamed vegetables', cal: 80, note: 'Light on stomach' },
-      { name: 'Warm turmeric milk', cal: 120, note: 'Anti-inflammatory' },
-    ],
-    Snacks: [
-      { name: 'Handful of soaked almonds', cal: 90, note: 'Mid-morning' },
-      { name: 'Seasonal fruit', cal: 60, note: 'Afternoon' },
-    ],
+  const [prakriti, setPrakriti] = useState('Vata-Pitta');
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (session?.user) {
+        db.getProfile(session.user.id).then(prof => {
+          if (prof.prakriti_type) setPrakriti(prof.prakriti_type);
+        });
+      }
+    });
+  }, []);
+
+  const getMealsForPrakriti = (type: string) => {
+    const isVata = type.toLowerCase().includes('vata');
+    const isKapha = type.toLowerCase().includes('kapha');
+    
+    if (isVata) {
+      return {
+        Breakfast: [
+          { name: 'Warm lemon water', cal: 5, note: 'Empty stomach' },
+          { name: 'Oats with dates & ghee', cal: 320, note: 'Grounding energy' },
+        ],
+        Lunch: [
+          { name: 'Brown rice (1 cup)', cal: 216, note: 'Complex carbs' },
+          { name: 'Moong dal stew', cal: 180, note: 'Warm & nourishing' },
+        ],
+        Dinner: [
+          { name: 'Khichdi (rice + dal)', cal: 340, note: 'Easy to digest' },
+          { name: 'Warm turmeric milk', cal: 120, note: 'Anti-inflammatory' },
+        ]
+      };
+    }
+    
+    if (isKapha) {
+      return {
+        Breakfast: [
+          { name: 'Warm ginger tea', cal: 5, note: 'Stimulate digestion' },
+          { name: 'Light millet porridge', cal: 200, note: 'Low glycemic' },
+        ],
+        Lunch: [
+          { name: 'Quinoa (1 cup)', cal: 220, note: 'Light grains' },
+          { name: 'Spicy lentil soup', cal: 150, note: 'Boost metabolism' },
+        ],
+        Dinner: [
+          { name: 'Steamed greens', cal: 60, note: 'Light on stomach' },
+          { name: 'Clear vegetable broth', cal: 80, note: 'Easy to digest' },
+        ]
+      };
+    }
+
+    // Default (Pitta)
+    return {
+      Breakfast: [
+        { name: 'Cooling coconut water', cal: 45, note: 'Hydrating' },
+        { name: 'Fresh sweet fruits', cal: 150, note: 'Cooling energy' },
+      ],
+      Lunch: [
+        { name: 'Basmati rice (1 cup)', cal: 205, note: 'Cooling grain' },
+        { name: 'Cucumber & mint salad', cal: 80, note: 'Raw and fresh' },
+      ],
+      Dinner: [
+        { name: 'Mild vegetable curry', cal: 240, note: 'Not too spicy' },
+        { name: 'Rose petal milk', cal: 140, note: 'Calming' },
+      ]
+    };
   };
 
+  const meals = getMealsForPrakriti(prakriti);
   const totalCal = Object.values(meals).flat().reduce((s, m) => s + m.cal, 0);
 
   return (
@@ -328,7 +438,7 @@ const DietPlannerPage: React.FC = () => {
       <div className="page-title-row">
         <div>
           <h1 className="page-title">AI Diet Planner</h1>
-          <p className="page-sub">Personalised meal plan based on your Vata-Pitta Prakriti</p>
+          <p className="page-sub">Personalised meal plan based on your {prakriti} Prakriti</p>
         </div>
         <div className="cal-summary">
           <span className="cal-num">{totalCal}</span>
@@ -337,9 +447,9 @@ const DietPlannerPage: React.FC = () => {
       </div>
 
       <div className="prakriti-banner">
-        <span>🌿 Your Prakriti: <strong>Vata-Pitta</strong></span>
+        <span>🌿 Your Prakriti: <strong>{prakriti}</strong></span>
         <span>🌡️ Season: <strong>Monsoon</strong></span>
-        <span>🎯 Goal: <strong>Immunity & Energy</strong></span>
+        <span>🎯 Goal: <strong>Balance & Wellness</strong></span>
       </div>
 
       <div className="meals-grid">
@@ -377,20 +487,23 @@ const DietPlannerPage: React.FC = () => {
 };
 
 /* ── MEDICINE PAGE ── */
-const MedicinePage: React.FC = () => {
-  const medicines = [
-    { name: 'Ashwagandha', type: 'Ayurvedic', dose: '500mg', time: 'Morning, empty stomach', status: 'active' },
-    { name: 'Triphala', type: 'Ayurvedic', dose: '1 tsp in warm water', time: 'Night before sleep', status: 'active' },
-    { name: 'Vitamin D3', type: 'Supplement', dose: '60,000 IU', time: 'Weekly, with fat-rich meal', status: 'active' },
-    { name: 'Brahmi', type: 'Ayurvedic', dose: '300mg', time: 'Twice daily', status: 'completed' },
-  ];
+const MedicinePage: React.FC<{role: UserRole}> = ({ role }) => {
+  const [medicines, setMedicines] = useState<any[]>([]);
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (session?.user) {
+        db.getPrescriptions(session.user.id, role).then(setMedicines);
+      }
+    });
+  }, [role]);
 
   const herbs = [
     { name: 'Turmeric (Haldi)', uses: 'Anti-inflammatory, antioxidant, immunity', emoji: '🟡' },
     { name: 'Neem', uses: 'Blood purifier, antibacterial, skin health', emoji: '🌿' },
     { name: 'Amla (Indian Gooseberry)', uses: 'Vitamin C, hair health, immunity', emoji: '🟢' },
     { name: 'Giloy (Guduchi)', uses: 'Fever, immunity, chronic conditions', emoji: '🍃' },
-    { name: 'Shatavari', uses: "Women's health, hormonal balance", emoji: '🌺' },
+    { name: "Shatavari", uses: "Women's health, hormonal balance", emoji: '🌺' },
     { name: 'Moringa', uses: 'Nutrition, energy, anti-inflammatory', emoji: '🌱' },
   ];
 
@@ -404,20 +517,25 @@ const MedicinePage: React.FC = () => {
         <button className="btn btn-primary"><Plus size={16}/> Add Medicine</button>
       </div>
 
+      <div style={{background:'#FEF2F2',color:'#991B1B',padding:'1rem',borderRadius:'var(--r-md)',marginBottom:'1.5rem',fontSize:'0.85rem',border:'1px solid #FEE2E2'}}>
+        <strong>Disclaimer:</strong> Dosages listed are for educational reference only. Always consult a qualified practitioner before starting any supplement or herbal remedy.
+      </div>
+
       <div className="section-tag">Current Prescriptions</div>
       <div className="medicine-table">
         <div className="medicine-header">
           <span>Medicine</span><span>Type</span><span>Dosage</span><span>Timing</span><span>Status</span>
         </div>
         {medicines.map(m => (
-          <div className="medicine-row" key={m.name}>
-            <span className="med-name">{m.name}</span>
+          <div className="medicine-row" key={m.id}>
+            <span className="med-name">{m.medicine_name}</span>
             <span className="med-type-badge">{m.type}</span>
-            <span>{m.dose}</span>
-            <span className="med-time"><Clock size={13}/> {m.time}</span>
+            <span>{m.dosage}</span>
+            <span className="med-time"><Clock size={13}/> {m.timing}</span>
             <span className={`status-badge status-${m.status}`}>{m.status}</span>
           </div>
         ))}
+        {medicines.length === 0 && <div style={{padding:'1rem', color:'#666'}}>No active prescriptions found.</div>}
       </div>
 
       <div className="section-tag" style={{margin:'2.5rem 0 1.5rem'}}>Ayurvedic Herb Library</div>
@@ -445,6 +563,9 @@ const ResourcesPage: React.FC = () => {
     { title: 'Panchakarma: The Ayurvedic Detox', cat: 'Ayurveda', time: '8 min read', emoji: '💆' },
   ];
 
+  const [activeFilter, setActiveFilter] = useState('All');
+  const filteredArticles = activeFilter === 'All' ? articles : articles.filter(a => a.cat === activeFilter);
+
   return (
     <div className="page-content">
       <div className="page-title-row">
@@ -456,12 +577,18 @@ const ResourcesPage: React.FC = () => {
 
       <div className="resource-filters">
         {['All','Ayurveda','Nutrition','Yoga','Wellness','Diet'].map(f => (
-          <button key={f} className={`filter-chip ${f === 'All' ? 'active' : ''}`}>{f}</button>
+          <button 
+            key={f} 
+            className={`filter-chip ${f === activeFilter ? 'active' : ''}`}
+            onClick={() => setActiveFilter(f)}
+          >
+            {f}
+          </button>
         ))}
       </div>
 
       <div className="articles-grid">
-        {articles.map(a => (
+        {filteredArticles.map(a => (
           <div className="article-card" key={a.title}>
             <div className="article-emoji">{a.emoji}</div>
             <span className="article-cat badge">{a.cat}</span>
@@ -476,64 +603,139 @@ const ResourcesPage: React.FC = () => {
 };
 
 /* ── SETTINGS PAGE ── */
-const SettingsPage: React.FC<{role: UserRole}> = ({ role }) => (
-  <div className="page-content">
-    <div className="page-title-row">
-      <div>
-        <h1 className="page-title">Settings</h1>
-        <p className="page-sub">Manage your profile and preferences</p>
-      </div>
-    </div>
-    <div className="settings-grid">
-      <div className="settings-card">
-        <h3>Profile Information</h3>
-        <div className="form-group-s"><label>Full Name</label><input className="s-input" defaultValue={role === 'doctor' ? 'Dr. Rajesh Kumar' : 'Rahul Sharma'} /></div>
-        <div className="form-group-s"><label>Email</label><input className="s-input" defaultValue="user@nirogitanman.com" /></div>
-        <div className="form-group-s"><label>Phone</label><input className="s-input" defaultValue="+91 98765 43210" /></div>
-        <div className="form-group-s"><label>Role</label><input className="s-input" value={role.toUpperCase()} readOnly style={{background:'var(--bg-primary)'}}/></div>
-        <button className="btn btn-primary" style={{marginTop:'1rem'}}>Save Changes</button>
-      </div>
-      <div className="settings-card">
-        <h3>Health Preferences</h3>
-        <div className="form-group-s"><label>Prakriti (Body Type)</label>
-          <select className="s-input"><option>Vata-Pitta</option><option>Pitta</option><option>Kapha</option><option>Vata</option></select>
+const SettingsPage: React.FC<{role: UserRole, onUpgrade?: () => void}> = ({ role }) => {
+  const [profile, setProfile] = useState<any>({});
+  const [loading, setLoading] = useState(false);
+  const [userId, setUserId] = useState<string | null>(null);
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (session?.user) {
+        setUserId(session.user.id);
+        setProfile({ email: session.user.email }); // initial
+        db.getProfile(session.user.id).then(prof => {
+          setProfile({ ...prof, email: session.user.email });
+        });
+      }
+    });
+  }, []);
+
+  const handleSave = async () => {
+    if (!userId) return;
+    setLoading(true);
+    try {
+      await db.updateProfile(userId, {
+        full_name: profile.full_name,
+        phone: profile.phone,
+        dietary_preference: profile.dietary_preference,
+        health_goal: profile.health_goal,
+      });
+      alert('Settings saved!');
+    } catch (err) {
+      console.error(err);
+      alert('Failed to save settings.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="page-content">
+      <div className="page-title-row">
+        <div>
+          <h1 className="page-title">Settings</h1>
+          <p className="page-sub">Manage your profile and preferences</p>
         </div>
-        <div className="form-group-s"><label>Health Goal</label>
-          <select className="s-input"><option>Immunity & Energy</option><option>Weight Management</option><option>Stress Relief</option><option>Digestive Health</option></select>
-        </div>
-        <div className="form-group-s"><label>Dietary Preference</label>
-          <select className="s-input"><option>Vegetarian</option><option>Vegan</option><option>Non-Vegetarian</option></select>
-        </div>
-        <button className="btn btn-primary" style={{marginTop:'1rem'}}>Update Preferences</button>
       </div>
-      <div className="settings-card">
-        <h3>Notifications</h3>
-        {['Medicine Reminders','Appointment Alerts','Weekly Health Report','AI Tip of the Day'].map(n => (
-          <div className="notif-row" key={n}>
-            <span>{n}</span>
-            <div className="toggle on" />
+      <div className="settings-grid">
+        <div className="settings-card">
+          <h3>Profile Information</h3>
+          <div className="form-group-s"><label>Full Name</label><input className="s-input" value={profile.full_name || ''} onChange={e => setProfile({...profile, full_name: e.target.value})} /></div>
+          <div className="form-group-s"><label>Email</label><input className="s-input" value={profile.email || ''} disabled style={{background:'var(--bg-primary)'}} /></div>
+          <div className="form-group-s"><label>Phone</label><input className="s-input" value={profile.phone || ''} onChange={e => setProfile({...profile, phone: e.target.value})} /></div>
+          <div className="form-group-s"><label>Role</label><input className="s-input" value={role.toUpperCase()} readOnly style={{background:'var(--bg-primary)'}}/></div>
+          <button className="btn btn-primary" style={{marginTop:'1rem'}} onClick={handleSave} disabled={loading}>{loading ? 'Saving...' : 'Save Changes'}</button>
+        </div>
+        <div className="settings-card">
+          <h3>Health Preferences</h3>
+          <div className="form-group-s"><label>Prakriti (Body Type)</label>
+            <input className="s-input" value={profile.prakriti_type || 'Unknown'} readOnly disabled style={{background:'var(--bg-primary)'}} />
+            <small style={{color:'var(--text-secondary)', marginTop:'0.25rem', display:'block'}}>Determined by your assessment.</small>
           </div>
-        ))}
-      </div>
-      <div className="settings-card danger-card">
-        <h3>Account</h3>
-        <p style={{color:'var(--text-secondary)',marginBottom:'1rem',fontSize:'0.9rem'}}>Manage your account settings and data.</p>
-        <button className="btn btn-outline" style={{marginBottom:'0.75rem',width:'100%',justifyContent:'center'}}>Export My Data</button>
-        <button className="btn" style={{width:'100%',justifyContent:'center',background:'#FEE2E2',color:'#DC2626',borderRadius:'var(--r-md)',padding:'0.75rem',fontWeight:600}}>Delete Account</button>
+          <div className="form-group-s"><label>Health Goal</label>
+            <select className="s-input" value={profile.health_goal || ''} onChange={e => setProfile({...profile, health_goal: e.target.value})}>
+              <option value="">Select...</option>
+              <option>Immunity & Energy</option><option>Weight Management</option><option>Stress Relief</option><option>Digestive Health</option>
+            </select>
+          </div>
+          <div className="form-group-s"><label>Dietary Preference</label>
+            <select className="s-input" value={profile.dietary_preference || ''} onChange={e => setProfile({...profile, dietary_preference: e.target.value})}>
+              <option value="">Select...</option>
+              <option>Vegetarian</option><option>Vegan</option><option>Non-Vegetarian</option>
+            </select>
+          </div>
+          <button className="btn btn-primary" style={{marginTop:'1rem'}} onClick={handleSave} disabled={loading}>{loading ? 'Saving...' : 'Update Preferences'}</button>
+        </div>
+        <div className="settings-card">
+          <h3>Notifications</h3>
+          {['Medicine Reminders','Appointment Alerts','Weekly Health Report','AI Tip of the Day'].map(n => (
+            <div className="notif-row" key={n}>
+              <span>{n}</span>
+              <div className="toggle on" />
+            </div>
+          ))}
+        </div>
+        <div className="settings-card danger-card">
+          <h3>Account</h3>
+          <p style={{color:'var(--text-secondary)',marginBottom:'1rem',fontSize:'0.9rem'}}>Manage your account settings and data.</p>
+          <button className="btn btn-outline" style={{marginBottom:'0.75rem',width:'100%',justifyContent:'center'}}>Export My Data</button>
+          {role === 'free' && (
+            <button 
+              className="btn btn-primary" 
+              style={{marginBottom:'0.75rem',width:'100%',justifyContent:'center'}}
+              onClick={async () => {
+                if (!userId) return;
+                setLoading(true);
+                try {
+                  await db.upgradeToPaid(userId);
+                  alert('Successfully upgraded to Paid!');
+                  window.location.reload();
+                } catch (err) {
+                  console.error(err);
+                  alert('Upgrade failed.');
+                }
+                setLoading(false);
+              }}
+            >
+              Upgrade to Paid Account
+            </button>
+          )}
+          <button className="btn" style={{width:'100%',justifyContent:'center',background:'#FEE2E2',color:'#DC2626',borderRadius:'var(--r-md)',padding:'0.75rem',fontWeight:600}}>Delete Account</button>
+        </div>
       </div>
     </div>
-  </div>
-);
+  );
+};
 
 /* ── PATIENTS PAGE (Doctor only) ── */
 const PatientsPage: React.FC = () => {
-  const patients = [
-    { name: 'Priya Sharma', age: 28, condition: 'Anxiety & Sleep Issues', last: 'Jul 3', status: 'active' },
-    { name: 'Rahul Verma', age: 45, condition: 'Diabetes Management', last: 'Jun 28', status: 'active' },
-    { name: 'Anjali Singh', age: 33, condition: 'Hormonal Imbalance', last: 'Jun 20', status: 'active' },
-    { name: 'Dev Patel', age: 52, condition: 'Hypertension', last: 'Jun 10', status: 'inactive' },
-    { name: 'Meera Nair', age: 26, condition: 'Digestive Disorders', last: 'Jul 1', status: 'active' },
-  ];
+  const [patients, setPatients] = useState<any[]>([]);
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (session?.user) {
+        // For doctors, we first need their doctor ID. `db.getPatients` will fetch it if we refactor or we pass doctor ID.
+        // Actually, our db.getPatients requires doctorId, not userId.
+        // Let's fetch doctor id first
+        supabase.from('doctors').select('id').eq('user_id', session.user.id).single()
+          .then(({ data: doc }) => {
+            if (doc) {
+              db.getPatients(doc.id).then(setPatients);
+            }
+          });
+      }
+    });
+  }, []);
 
   return (
     <div className="page-content">
@@ -546,12 +748,12 @@ const PatientsPage: React.FC = () => {
           <span>Patient</span><span>Age</span><span>Condition</span><span>Last Visit</span><span>Status</span><span>Actions</span>
         </div>
         {patients.map(p => (
-          <div className="patient-row" key={p.name}>
+          <div className="patient-row" key={p.id}>
             <div className="patient-name-col">
               <div className="doc-avatar" style={{width:36,height:36,fontSize:'0.8rem'}}>{p.name.charAt(0)}</div>
               <span>{p.name}</span>
             </div>
-            <span>{p.age}</span>
+            <span>--</span>
             <span style={{color:'var(--text-secondary)',fontSize:'0.9rem'}}>{p.condition}</span>
             <span><Clock size={13}/> {p.last}</span>
             <span className={`status-badge status-${p.status}`}>{p.status}</span>
@@ -561,6 +763,7 @@ const PatientsPage: React.FC = () => {
             </div>
           </div>
         ))}
+        {patients.length === 0 && <div style={{padding:'1rem', color:'#666'}}>No patients found.</div>}
       </div>
     </div>
   );
@@ -569,6 +772,24 @@ const PatientsPage: React.FC = () => {
 /* ── MAIN DASHBOARD COMPONENT ── */
 const Dashboard: React.FC<Props> = ({ role, activePage, onPageChange, onLogout }) => {
   const [notifOpen, setNotifOpen] = useState(false);
+  const [userName, setUserName] = useState('...');
+  const [userEmail, setUserEmail] = useState('');
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (session?.user) {
+        setUserEmail(session.user.email || '');
+        // Try from profile, fallback to user_metadata or email prefix
+        db.getProfile(session.user.id).then(p => {
+          setUserName(p?.full_name || session.user.user_metadata?.full_name || session.user.email?.split('@')[0] || 'User');
+        }).catch(() => {
+          setUserName(session.user.user_metadata?.full_name || session.user.email?.split('@')[0] || 'User');
+        });
+      } else {
+        setUserName(role === 'doctor' ? 'Demo Doctor' : 'Demo User');
+      }
+    });
+  }, [role]);
 
   const navItems = [
     { id: 'overview', label: 'Overview', icon: <LayoutDashboard size={20}/> },
@@ -586,17 +807,43 @@ const Dashboard: React.FC<Props> = ({ role, activePage, onPageChange, onLogout }
       case 'overview': return <OverviewPage role={role} />;
       case 'consultations': return <ConsultationsPage role={role} />;
       case 'chatbot': return <ChatbotPage />;
-      case 'diet': return <DietPlannerPage />;
-      case 'medicines': return <MedicinePage />;
+      case 'diet': 
+        if (role === 'free') return (
+          <div className="page-content">
+            <div style={{textAlign:'center',padding:'4rem 2rem',maxWidth:480,margin:'0 auto'}}>
+              <div style={{fontSize:'4rem',marginBottom:'1rem'}}>🥗</div>
+              <h2 style={{marginBottom:'0.75rem',color:'var(--text-primary)'}}>Unlock Personalized Diet Plans</h2>
+              <p style={{color:'var(--text-secondary)',marginBottom:'2rem'}}>Your AI-powered meal plan based on your Prakriti, health goals, and seasonal eating guidelines is a Paid feature.</p>
+              <button className="btn btn-primary" style={{width:'100%',justifyContent:'center',padding:'1rem'}} onClick={() => onPageChange('settings')}>
+                Upgrade to Paid — Unlock Everything
+              </button>
+            </div>
+          </div>
+        );
+        return <DietPlannerPage />;
+      case 'medicines': 
+        if (role === 'free') return (
+          <div className="page-content">
+            <div style={{textAlign:'center',padding:'4rem 2rem',maxWidth:480,margin:'0 auto'}}>
+              <div style={{fontSize:'4rem',marginBottom:'1rem'}}>💊</div>
+              <h2 style={{marginBottom:'0.75rem',color:'var(--text-primary)'}}>Track Your Medicines & Herbs</h2>
+              <p style={{color:'var(--text-secondary)',marginBottom:'2rem'}}>View your doctor-prescribed medicines, log your own, and explore our Ayurvedic herb library — a Paid feature.</p>
+              <button className="btn btn-primary" style={{width:'100%',justifyContent:'center',padding:'1rem'}} onClick={() => onPageChange('settings')}>
+                Upgrade to Paid — Unlock Everything
+              </button>
+            </div>
+          </div>
+        );
+        return <MedicinePage role={role} />;
       case 'resources': return <ResourcesPage />;
       case 'patients': return <PatientsPage />;
-      case 'settings': return <SettingsPage role={role} />;
+      case 'settings': return <SettingsPage role={role} onUpgrade={() => onPageChange('settings')} />;
       default: return <OverviewPage role={role} />;
     }
   };
 
   const roleColors: Record<string, string> = {
-    doctor: '#1D6FA4', free: '#3D6B35', paid: '#C8872A', guest: '#999'
+    doctor: '#0A58CA', free: '#1ABC9C', paid: '#0D6EFD', guest: '#6C757D'
   };
 
   return (
@@ -610,10 +857,10 @@ const Dashboard: React.FC<Props> = ({ role, activePage, onPageChange, onLogout }
 
         <div className="user-chip">
           <div className="user-ava" style={{background: roleColors[role]}}>
-            {role === 'doctor' ? 'Dr' : role.charAt(0).toUpperCase()}
+            {userName.charAt(0).toUpperCase()}
           </div>
           <div>
-            <div className="user-name">{role === 'doctor' ? 'Dr. Rajesh' : 'Rahul Sharma'}</div>
+            <div className="user-name" title={userEmail}>{userName}</div>
             <div className="user-role-tag" style={{background: roleColors[role] + '22', color: roleColors[role]}}>
               {role.toUpperCase()}
             </div>
