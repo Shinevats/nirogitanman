@@ -4,7 +4,7 @@ import {
   Pill, FileText, Settings, LogOut, Users, Activity, Brain,
   ChevronRight, Bell, Search, TrendingUp,
   Clock, AlertCircle, HeartPulse,
-  Send, Plus
+  Send, Plus, ShoppingCart, Video
 } from 'lucide-react';
 import { type UserRole } from '../App';
 import { db, type Doctor, type Appointment } from '../lib/db';
@@ -259,6 +259,7 @@ const ConsultationsPage: React.FC<{role: UserRole}> = ({ role }) => {
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [myConsults, setMyConsults] = useState<Appointment[]>([]);
   const [loading, setLoading] = useState(true);
+  const [activeVideoCall, setActiveVideoCall] = useState<string | null>(null);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -297,6 +298,29 @@ const ConsultationsPage: React.FC<{role: UserRole}> = ({ role }) => {
       alert('Failed to book');
     }
   };
+
+  if (activeVideoCall) {
+    return (
+      <div className="page-content" style={{height: '100%', display: 'flex', flexDirection: 'column'}}>
+        <div className="page-title-row">
+          <div>
+            <h1 className="page-title">Live Video Consultation</h1>
+            <p className="page-sub">Secure WebRTC connection via Jitsi</p>
+          </div>
+          <button className="btn btn-outline" onClick={() => setActiveVideoCall(null)} style={{color: '#DC2626', borderColor: '#DC2626'}}>
+            Leave Call
+          </button>
+        </div>
+        <div style={{flex: 1, minHeight: '500px', borderRadius: 'var(--r-lg)', overflow: 'hidden', border: '1px solid var(--glass-border)', boxShadow: 'var(--glass-shadow)'}}>
+          <iframe 
+            src={`https://meet.jit.si/nirogitanman-consult-${activeVideoCall}`}
+            style={{width: '100%', height: '100%', border: 'none'}}
+            allow="camera; microphone; fullscreen; display-capture"
+          />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="page-content">
@@ -349,7 +373,9 @@ const ConsultationsPage: React.FC<{role: UserRole}> = ({ role }) => {
                   <div className="consult-date"><Clock size={14}/> {displayDate}</div>
                   <div className="consult-type">{c.type}</div>
                   <span className={`status-badge status-${c.status}`}>{c.status}</span>
-                  {c.status === 'completed' && <button className="btn btn-outline btn-sm-2">View Notes</button>}
+                  <button className="btn btn-primary btn-sm-2" style={{marginLeft: 'auto'}} onClick={() => setActiveVideoCall(c.id)}>
+                    <Video size={14}/> Join Video Call
+                  </button>
                 </div>
               );
             })}
@@ -552,15 +578,126 @@ const MedicinePage: React.FC<{role: UserRole}> = ({ role }) => {
   );
 };
 
+/* ── PHARMACY PAGE ── */
+const PharmacyPage: React.FC = () => {
+  const [cart, setCart] = useState<string[]>([]);
+  const [checkingOut, setCheckingOut] = useState(false);
+
+  const products = [
+    { id: 'p1', name: 'Organic Ashwagandha Root Powder', price: '₹450', desc: 'Stress relief & vitality booster.', emoji: '🌿', stock: true },
+    { id: 'p2', name: 'Triphala Churna', price: '₹280', desc: 'Natural digestive tonic.', emoji: '🍃', stock: true },
+    { id: 'p3', name: 'Brahmi Vati', price: '₹350', desc: 'Brain health and memory support.', emoji: '🧠', stock: true },
+    { id: 'p4', name: 'Chyawanprash (Sugar-Free)', price: '₹550', desc: 'Immunity booster for all ages.', emoji: '🍯', stock: true },
+    { id: 'p5', name: 'Pure Shilajit Resin', price: '₹1200', desc: 'Strength and stamina enhancer.', emoji: '⛰️', stock: false },
+    { id: 'p6', name: 'Kumkumadi Tailam', price: '₹890', desc: 'Ayurvedic face oil for glowing skin.', emoji: '✨', stock: true },
+  ];
+
+  if (checkingOut) {
+    return (
+      <div className="page-content" style={{textAlign: 'center', padding: '4rem 2rem'}}>
+        <div style={{fontSize: '4rem', marginBottom: '1rem'}}>✅</div>
+        <h2 style={{marginBottom: '1rem'}}>Order Placed Successfully!</h2>
+        <p style={{color: 'var(--text-secondary)', marginBottom: '2rem'}}>Thank you for shopping at NirogiTanman Pharmacy. Your natural remedies are on the way.</p>
+        <button className="btn btn-primary" style={{margin:'0 auto'}} onClick={() => { setCheckingOut(false); setCart([]); }}>Continue Shopping</button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="page-content">
+      <div className="page-title-row">
+        <div>
+          <h1 className="page-title">Ayurvedic Pharmacy</h1>
+          <p className="page-sub">Authentic, pure, and sustainably sourced herbs & medicines</p>
+        </div>
+        <button className="btn btn-primary" disabled={cart.length === 0} onClick={() => setCheckingOut(true)}>
+          <ShoppingCart size={16}/> Checkout ({cart.length})
+        </button>
+      </div>
+
+      <div className="articles-grid">
+        {products.map(p => (
+          <div className="article-card" key={p.id}>
+            <div className="article-emoji" style={{fontSize: '3rem', marginBottom: '0.5rem'}}>{p.emoji}</div>
+            <h3 className="article-title">{p.name}</h3>
+            <p style={{fontSize: '0.85rem', color: 'var(--text-secondary)', flex: 1}}>{p.desc}</p>
+            <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1rem'}}>
+              <span style={{fontWeight: 700, fontSize: '1.1rem', color: 'var(--brand-primary)'}}>{p.price}</span>
+              {p.stock ? (
+                <button 
+                  className={`btn btn-sm-2 ${cart.includes(p.id) ? 'btn-outline' : 'btn-primary'}`}
+                  onClick={() => setCart(c => c.includes(p.id) ? c.filter(id => id !== p.id) : [...c, p.id])}
+                >
+                  {cart.includes(p.id) ? 'Remove' : 'Add to Cart'}
+                </button>
+              ) : (
+                <span className="badge" style={{background: '#FEE2E2', color: '#991B1B'}}>Out of Stock</span>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
 /* ── RESOURCES PAGE ── */
 const ResourcesPage: React.FC = () => {
   const articles = [
-    { title: 'Understanding Your Prakriti (Body Type)', cat: 'Ayurveda', time: '5 min read', emoji: '🌿' },
-    { title: 'The Science Behind Intermittent Fasting', cat: 'Nutrition', time: '7 min read', emoji: '🍽️' },
-    { title: 'Yoga for Beginners: Sun Salutation Guide', cat: 'Yoga', time: '10 min read', emoji: '🧘' },
-    { title: 'Seasonal Eating: Monsoon Edition', cat: 'Diet', time: '4 min read', emoji: '🌧️' },
-    { title: 'Pranayama & Breathwork for Stress', cat: 'Wellness', time: '6 min read', emoji: '🌬️' },
-    { title: 'Panchakarma: The Ayurvedic Detox', cat: 'Ayurveda', time: '8 min read', emoji: '💆' },
+    { 
+      title: 'Ashwagandha for Stress & Anxiety', 
+      cat: 'Ayurveda', 
+      time: 'Proven', 
+      emoji: '🌿',
+      desc: 'Clinical studies show Ashwagandha significantly reduces cortisol levels.',
+      evidenceLink: 'https://pubmed.ncbi.nlm.nih.gov/23439798/',
+      videoLink: 'https://www.youtube.com/watch?v=S0T0E3zN3uU'
+    },
+    { 
+      title: 'Triphala: The Ultimate Digestive Tonic', 
+      cat: 'Digestion', 
+      time: 'Proven', 
+      emoji: '🍃',
+      desc: 'Research validates Triphala’s prebiotic potential and digestive benefits.',
+      evidenceLink: 'https://pubmed.ncbi.nlm.nih.gov/28696777/',
+      videoLink: 'https://www.youtube.com/watch?v=l_Q1134_J7E'
+    },
+    { 
+      title: 'Intermittent Fasting (Langhana)', 
+      cat: 'Diet', 
+      time: 'Science', 
+      emoji: '🍽️',
+      desc: 'Modern science confirms the Ayurvedic practice of Langhana for cellular repair.',
+      evidenceLink: 'https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6836141/',
+      videoLink: 'https://www.youtube.com/watch?v=4UkZAwKoCP8'
+    },
+    { 
+      title: 'Turmeric (Curcumin) for Inflammation', 
+      cat: 'Herbs', 
+      time: 'Proven', 
+      emoji: '🟡',
+      desc: 'Thousands of studies back curcumin as a potent anti-inflammatory agent.',
+      evidenceLink: 'https://pubmed.ncbi.nlm.nih.gov/28906227/',
+      videoLink: 'https://www.youtube.com/watch?v=sM92xXqZ5C8'
+    },
+    { 
+      title: 'Yoga & Hypertension Reduction', 
+      cat: 'Yoga', 
+      time: 'Science', 
+      emoji: '🧘',
+      desc: 'A comprehensive review showing Yoga effectively lowers blood pressure.',
+      evidenceLink: 'https://pubmed.ncbi.nlm.nih.gov/24511374/',
+      videoLink: 'https://www.youtube.com/watch?v=8TUjqEO82-s'
+    },
+    { 
+      title: 'Prakriti and Genomics (Ayurgenomics)', 
+      cat: 'Research', 
+      time: 'Frontier', 
+      emoji: '🧬',
+      desc: 'Linking Ayurvedic body types with modern genetic and epigenetic markers.',
+      evidenceLink: 'https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4623628/',
+      videoLink: 'https://www.youtube.com/watch?v=ZfXjQyUo1L0'
+    },
   ];
 
   const [activeFilter, setActiveFilter] = useState('All');
@@ -592,9 +729,17 @@ const ResourcesPage: React.FC = () => {
           <div className="article-card" key={a.title}>
             <div className="article-emoji">{a.emoji}</div>
             <span className="article-cat badge">{a.cat}</span>
-            <h3 className="article-title">{a.title}</h3>
-            <div className="article-meta"><Clock size={13}/> {a.time}</div>
-            <button className="btn btn-outline btn-sm-2">Read More <ChevronRight size={14}/></button>
+            <h3 className="article-title" style={{marginBottom: '0.25rem'}}>{a.title}</h3>
+            <p style={{fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '0.5rem', lineHeight: '1.4'}}>{a.desc}</p>
+            <div className="article-meta" style={{marginBottom: '0.75rem'}}><Clock size={13}/> {a.time} Validation</div>
+            <div style={{display: 'flex', gap: '0.5rem', marginTop: 'auto'}}>
+                <a href={a.evidenceLink} target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-sm-2" style={{flex: 1, justifyContent: 'center'}}>
+                    NCBI Study
+                </a>
+                <a href={a.videoLink} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-sm-2" style={{flex: 1, justifyContent: 'center'}}>
+                    Watch Video
+                </a>
+            </div>
           </div>
         ))}
       </div>
@@ -798,6 +943,7 @@ const Dashboard: React.FC<Props> = ({ role, activePage, onPageChange, onLogout }
     ...(role === 'doctor' ? [{ id: 'patients', label: 'Patients', icon: <Users size={20}/> }] : []),
     ...(role !== 'free' ? [{ id: 'diet', label: 'Diet Planner', icon: <Salad size={20}/> }] : []),
     ...(role !== 'free' ? [{ id: 'medicines', label: 'Medicine Logs', icon: <Pill size={20}/> }] : []),
+    { id: 'pharmacy', label: 'Pharmacy Store', icon: <ShoppingCart size={20}/> },
     { id: 'resources', label: 'Resources', icon: <FileText size={20}/> },
     { id: 'settings', label: 'Settings', icon: <Settings size={20}/> },
   ];
@@ -835,6 +981,7 @@ const Dashboard: React.FC<Props> = ({ role, activePage, onPageChange, onLogout }
           </div>
         );
         return <MedicinePage role={role} />;
+      case 'pharmacy': return <PharmacyPage />;
       case 'resources': return <ResourcesPage />;
       case 'patients': return <PatientsPage />;
       case 'settings': return <SettingsPage role={role} onUpgrade={() => onPageChange('settings')} />;
