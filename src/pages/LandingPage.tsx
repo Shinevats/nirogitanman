@@ -220,7 +220,7 @@ const LandingPage: React.FC<Props> = ({ onOpenAuth }) => {
           <div className="hero-image-col fade-up-2">
             <div className="hero-img-wrap float">
               <img
-                src="https://images.unsplash.com/photo-1579684385127-1ef15d508118?w=900&q=80"
+                src="https://images.unsplash.com/photo-1545205597-3d9d02c29597?w=900&q=80"
                 alt="Healthcare Professional"
                 className="hero-img"
                 width="900"
@@ -291,7 +291,7 @@ const LandingPage: React.FC<Props> = ({ onOpenAuth }) => {
           <div className="about-img-col">
             <div className="about-img-wrap">
               <img
-                src="https://images.unsplash.com/photo-1576091160550-2173ff9e5684?w=800&q=80"
+                src="https://images.unsplash.com/photo-1512290923902-8a9f81dc236c?w=800&q=80"
                 alt="Healthcare Technology"
                 className="about-img"
                 width="900"

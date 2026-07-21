@@ -4,6 +4,7 @@ import Dashboard from './pages/Dashboard';
 import AuthModal from './components/AuthModal';
 import PrakritiQuiz from './pages/PrakritiQuiz';
 import { supabase } from './lib/supabaseClient';
+import FloatingChat from './components/FloatingChat';
 import './App.css';
 
 export type UserRole = 'guest' | 'doctor' | 'free' | 'paid';
@@ -102,31 +103,52 @@ function App() {
   if (path.startsWith('/dashboard')) {
     if (needsQuiz) {
       return (
-        <PrakritiQuiz 
-          role={role} 
-          onComplete={() => {
-            setNeedsQuiz(false);
-            navigate('/dashboard');
-          }} 
-        />
+        <>
+          <div className="ambient-orbs">
+            <div className="orb orb-1"></div>
+            <div className="orb orb-2"></div>
+            <div className="orb orb-3"></div>
+          </div>
+          <PrakritiQuiz 
+            role={role} 
+            onComplete={() => {
+              setNeedsQuiz(false);
+              navigate('/dashboard');
+            }} 
+          />
+          <FloatingChat />
+        </>
       );
     }
 
     return (
-      <Dashboard
-        role={role}
-        activePage={activePage}
-        onPageChange={(p) => {
-          setActivePage(p);
-          window.history.pushState({}, '', `/dashboard?page=${p}`);
-        }}
-        onLogout={handleLogout}
-      />
+      <>
+        <div className="ambient-orbs">
+          <div className="orb orb-1"></div>
+          <div className="orb orb-2"></div>
+          <div className="orb orb-3"></div>
+        </div>
+        <Dashboard
+          role={role}
+          activePage={activePage}
+          onPageChange={(p) => {
+            setActivePage(p);
+            window.history.pushState({}, '', `/dashboard?page=${p}`);
+          }}
+          onLogout={handleLogout}
+        />
+        <FloatingChat />
+      </>
     );
   }
 
   return (
     <>
+      <div className="ambient-orbs">
+        <div className="orb orb-1"></div>
+        <div className="orb orb-2"></div>
+        <div className="orb orb-3"></div>
+      </div>
       <LandingPage onOpenAuth={() => setAuthOpen(true)} />
       {authOpen && (
         <AuthModal
@@ -134,6 +156,7 @@ function App() {
           onLogin={handleLogin}
         />
       )}
+      <FloatingChat />
     </>
   );
 }
