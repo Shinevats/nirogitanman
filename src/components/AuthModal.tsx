@@ -20,12 +20,15 @@ const AuthModal: React.FC<Props> = ({ onClose, onLogin }) => {
 
   const handleGoogle = async () => {
     setError(null);
-    const { error: oauthError } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: { redirectTo: window.location.origin },
-    });
-    if (oauthError) setError(oauthError.message);
-    // Supabase redirects the browser on success, so no onLogin() call here.
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: window.location.origin },
+      });
+      if (error) throw error;
+    } catch (err: any) {
+      setError(err.message);
+    }
   };
 
   const handleEmailAuth = async (e: React.FormEvent) => {
@@ -33,24 +36,32 @@ const AuthModal: React.FC<Props> = ({ onClose, onLogin }) => {
     setError(null);
     setLoading(true);
 
-    if (mode === 'signup') {
-      const { data, error: signUpError } = await supabase.auth.signUp({
-        email,
-        password,
-        options: { data: { role } },
-      });
+    try {
+      if (mode === 'signup') {
+        const { data, error } = await supabase.auth.signUp({
+          email,
+          password,
+          options: { data: { role } },
+        });
+
+        if (error) throw error;
+
+        if (data.user) onLogin(role);
+      } else {
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email,
+          password,
+        });
+
+        if (error) throw error;
+
+        const loggedInRole = (data.user?.user_metadata?.role as Role) || 'free';
+        onLogin(loggedInRole);
+      }
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
       setLoading(false);
-      if (signUpError) return setError(signUpError.message);
-      if (data.user) onLogin(role);
-    } else {
-      const { data, error: signInError } = await supabase.auth.signInWithPassword({
-        email,
-        password,
-      });
-      setLoading(false);
-      if (signInError) return setError(signInError.message);
-      const loggedInRole = (data.user?.user_metadata?.role as Role) || 'free';
-      onLogin(loggedInRole);
     }
   };
 
