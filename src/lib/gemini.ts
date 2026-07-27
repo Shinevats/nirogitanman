@@ -19,7 +19,7 @@ Context about the user: ${context || 'None'}`;
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        system_instruction: { parts: { text: systemInstruction } },
+        system_instruction: { parts: [{ text: systemInstruction }] },
         contents: [{ parts: [{ text: prompt }] }],
         generationConfig: { temperature: 0.7 }
       })
