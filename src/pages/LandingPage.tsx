@@ -4,13 +4,12 @@ import {
   Salad, Calendar, ArrowRight, CheckCircle2, Phone, Mail, MapPin,
   Stethoscope, Activity, Zap, Menu, X
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { useAuth } from '../hooks/useAuth';
 import './LandingPage.css';
 
-interface Props {
-  onOpenAuth: () => void;
-}
-
-const LandingPage: React.FC<Props> = ({ onOpenAuth }) => {
+const LandingPage: React.FC = () => {
+  const { session } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
 
@@ -155,8 +154,14 @@ const LandingPage: React.FC<Props> = ({ onOpenAuth }) => {
           </nav>
 
           <div className="nav-actions">
-            <button className="btn btn-outline btn-sm" onClick={onOpenAuth}>Login</button>
-            <button className="btn btn-primary btn-sm" onClick={onOpenAuth}>Sign Up</button>
+            {session ? (
+              <Link to="/dashboard" className="btn btn-primary btn-sm">Go to Dashboard</Link>
+            ) : (
+              <>
+                <Link to="/login" className="btn btn-outline btn-sm">Login</Link>
+                <Link to="/signup" className="btn btn-primary btn-sm">Sign Up</Link>
+              </>
+            )}
           </div>
 
           <button className="hamburger" onClick={() => setMobileOpen(!mobileOpen)}>
@@ -171,12 +176,20 @@ const LandingPage: React.FC<Props> = ({ onOpenAuth }) => {
             <a href="#about" onClick={() => setMobileOpen(false)}>About Us</a>
             <a href="#pricing" onClick={() => setMobileOpen(false)}>Pricing</a>
             <a href="#contact" onClick={() => setMobileOpen(false)}>Contact</a>
-            <button className="btn btn-outline" style={{marginTop: '1rem'}} onClick={() => { setMobileOpen(false); onOpenAuth(); }}>
-              Login
-            </button>
-            <button className="btn btn-primary" onClick={() => { setMobileOpen(false); onOpenAuth(); }}>
-              Sign Up
-            </button>
+            {session ? (
+              <Link to="/dashboard" className="btn btn-primary" onClick={() => setMobileOpen(false)} style={{marginTop: '1rem'}}>
+                Go to Dashboard
+              </Link>
+            ) : (
+              <>
+                <Link to="/login" className="btn btn-outline" style={{marginTop: '1rem'}} onClick={() => setMobileOpen(false)}>
+                  Login
+                </Link>
+                <Link to="/signup" className="btn btn-primary" onClick={() => setMobileOpen(false)}>
+                  Sign Up
+                </Link>
+              </>
+            )}
           </div>
         )}
       </header>
@@ -199,12 +212,12 @@ const LandingPage: React.FC<Props> = ({ onOpenAuth }) => {
               for a healthier, balanced, and happier you.
             </p>
             <div className="hero-btns">
-              <button className="btn btn-primary btn-lg" onClick={onOpenAuth}>
+              <Link to={session ? "/dashboard" : "/signup"} className="btn btn-primary btn-lg">
                 Start Your Health Journey <ChevronRight size={20} />
-              </button>
-              <button className="btn btn-outline btn-lg" onClick={onOpenAuth}>
+              </Link>
+              <Link to={session ? "/dashboard" : "/login"} className="btn btn-outline btn-lg">
                 Talk to an Expert
-              </button>
+              </Link>
             </div>
 
             <div className="hero-trust">
@@ -333,9 +346,9 @@ const LandingPage: React.FC<Props> = ({ onOpenAuth }) => {
                 <li key={item}><CheckCircle2 size={18} className="check-ico" /> {item}</li>
               ))}
             </ul>
-            <button className="btn btn-primary" onClick={onOpenAuth}>
+            <Link to={session ? "/dashboard" : "/login"} className="btn btn-primary">
               Our Story <ArrowRight size={18} />
-            </button>
+            </Link>
           </div>
         </div>
       </section>
@@ -393,12 +406,13 @@ const LandingPage: React.FC<Props> = ({ onOpenAuth }) => {
                     <li key={f}><CheckCircle2 size={16} /> {f}</li>
                   ))}
                 </ul>
-                <button
+                <Link
+                  to={session ? "/dashboard" : "/signup"}
                   className={`btn ${p.highlight ? 'btn-primary' : 'btn-outline'} btn-full`}
-                  onClick={onOpenAuth}
+                  style={{ display: 'inline-flex', justifyContent: 'center', boxSizing: 'border-box' }}
                 >
                   {p.cta}
-                </button>
+                </Link>
               </div>
             ))}
           </div>
@@ -472,7 +486,7 @@ const LandingPage: React.FC<Props> = ({ onOpenAuth }) => {
               <h4>Platform</h4>
               <a href="#services">Services</a>
               <a href="#pricing">Pricing</a>
-              <a href="#" onClick={onOpenAuth}>Dashboard</a>
+              <Link to="/dashboard">Dashboard</Link>
             </div>
             <div className="footer-col">
               <h4>Company</h4>
@@ -495,9 +509,9 @@ const LandingPage: React.FC<Props> = ({ onOpenAuth }) => {
       </footer>
 
       {/* Floating chat */}
-      <button className="floating-chat" onClick={onOpenAuth}>
+      <Link to="/dashboard" className="floating-chat" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <MessageSquare size={24} />
-      </button>
+      </Link>
     </div>
   );
 };

@@ -1,19 +1,17 @@
+import { supabase } from './supabaseClient';
+
 export async function askGemini(prompt: string, context?: string): Promise<string> {
   try {
-    const response = await fetch('http://localhost:3001/api/chat', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ prompt, context }),
+    const { data, error } = await supabase.functions.invoke('chat', {
+      body: { prompt, context }
     });
 
-    if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`);
+    if (error) {
+      console.error("Supabase Edge Function Error:", error);
+      throw error;
     }
 
-    const data = await response.json();
-    return data.text || 'I am sorry, I could not generate a response right now.';
+    return data?.text || 'I am sorry, I could not generate a response right now.';
   } catch (error) {
     console.error("Backend Chat Error:", error);
     return "I encountered an error connecting to the AI backend service. Please ensure the backend is running.";

@@ -143,28 +143,22 @@ const PrakritiQuiz: React.FC<Props> = ({ onComplete, role }) => {
 
       const prakriti_type = determinePrakriti(finalScores);
 
-      // Upsert profile
-      await supabase.from('profiles').upsert({
-        id: session.user.id,
-        prakriti_type: prakriti_type,
-        role: role // ensure role is saved
-      });
-
-      // Insert assessment
-      const { error: dbErr } = await supabase.from('assessments').insert({
-        user_id: session.user.id,
-        vata_score: finalScores.vata,
-        pitta_score: finalScores.pitta,
-        kapha_score: finalScores.kapha,
-        prakriti_type: prakriti_type
-      });
+      // Update profile (instead of upsert to avoid RLS insert issues)
+      const { error: dbErr } = await supabase.from('profiles')
+        .update({
+          prakriti_type: prakriti_type,
+          role: role // ensure role is saved
+        })
+        .eq('id', session.user.id);
 
       if (dbErr) throw dbErr;
       
       onComplete();
     } catch (err: any) {
       console.error(err);
-      setError(err.message || 'Failed to save assessment');
+      const msg = err.message || 'Failed to save assessment';
+      setError(msg);
+      alert(msg);
       setLoading(false);
     }
   };
@@ -199,7 +193,18 @@ const PrakritiQuiz: React.FC<Props> = ({ onComplete, role }) => {
 
       <div className="question-box">
         <h2 className="question-text">{questions[currentQ].text}</h2>
-        {error && <div className="auth-error">{error}</div>}
+        {error && (
+          <div style={{
+            background: '#FEF2F2',
+            color: '#991B1B',
+            padding: '1rem',
+            borderRadius: '8px',
+            marginBottom: '1rem',
+            border: '1px solid #F87171'
+          }}>
+            {error}
+          </div>
+        )}
         
         <div className="options-list">
           {questions[currentQ].options.map((opt, i) => (

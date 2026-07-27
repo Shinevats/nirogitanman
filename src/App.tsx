@@ -1,95 +1,46 @@
 import { useState, useEffect } from 'react';
+import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import LandingPage from './pages/LandingPage';
 import Dashboard from './pages/Dashboard';
-import AuthModal from './components/AuthModal';
 import PrakritiQuiz from './pages/PrakritiQuiz';
-import { supabase } from './lib/supabaseClient';
+import SignIn from './pages/SignIn';
+import SignUp from './pages/SignUp';
 import FloatingChat from './components/FloatingChat';
+import { useAuth } from './hooks/useAuth';
 import './App.css';
+import { supabase } from './lib/supabaseClient';
 
 export type UserRole = 'guest' | 'doctor' | 'free' | 'paid';
 
 function App() {
-  const [path, setPath] = useState(window.location.pathname);
-  const [role, setRole] = useState<UserRole>('guest');
-  const [activePage, setActivePage] = useState(() => new URLSearchParams(window.location.search).get('page') || 'overview');
-  const [authOpen, setAuthOpen] = useState(false);
-  const [checkingSession, setCheckingSession] = useState(true);
+  const { session, role, loading, signOut } = useAuth();
   const [needsQuiz, setNeedsQuiz] = useState(false);
+  const [activePage, setActivePage] = useState(() => new URLSearchParams(window.location.search).get('page') || 'overview');
+  const location = useLocation();
+  const navigate = useNavigate();
 
   useEffect(() => {
-    const onChange = () => {
-      setPath(window.location.pathname);
-      const page = new URLSearchParams(window.location.search).get('page');
-      if (page) setActivePage(page);
-    };
-    window.addEventListener('popstate', onChange);
-    return () => window.removeEventListener('popstate', onChange);
-  }, []);
+    const page = new URLSearchParams(location.search).get('page');
+    if (page) setActivePage(page);
+  }, [location.search]);
 
-  // Restore an existing Supabase session on page load/refresh,
-  // and keep role in sync if the user logs in/out in another tab.
   useEffect(() => {
-    supabase.auth.getSession().then(async ({ data: { session } }) => {
-      if (session?.user) {
-        // Read role from profiles table (source of truth), fallback to user_metadata
-        const { data: profile } = await supabase.from('profiles').select('role, prakriti_type').eq('id', session.user.id).single();
-        const restoredRole: UserRole = (profile?.role as UserRole) || (session.user.user_metadata?.role as UserRole) || 'free';
-        setRole(restoredRole);
-        if (restoredRole !== 'doctor' && restoredRole !== 'guest') {
-          if (!profile?.prakriti_type) setNeedsQuiz(true);
-        }
-        if (window.location.pathname === '/') {
-          navigate(`/dashboard?page=${activePage}`);
-        }
-      }
-      setCheckingSession(false);
-    });
-
-    const { data: listener } = supabase.auth.onAuthStateChange(async (_event, session) => {
-      if (session?.user) {
-        // Read role from DB profiles table on every auth state change
-        const { data: profile } = await supabase.from('profiles').select('role, prakriti_type').eq('id', session.user.id).single();
-        const newRole: UserRole = (profile?.role as UserRole) || (session.user.user_metadata?.role as UserRole) || 'free';
-        setRole(newRole);
-        if (newRole !== 'doctor' && newRole !== 'guest') {
-          if (!profile?.prakriti_type) setNeedsQuiz(true); else setNeedsQuiz(false);
-        }
-        navigate(`/dashboard?page=overview`);
-      } else {
-        setRole('guest');
-        setNeedsQuiz(false);
-      }
-    });
-
-    return () => listener.subscription.unsubscribe();
-  }, []);
-
-  const navigate = (p: string) => {
-    window.history.pushState({}, '', p);
-    setPath(p);
-  };
-
-  const handleLogin = (r: 'doctor' | 'free' | 'paid') => {
-    setRole(r);
-    setAuthOpen(false);
-    if (r !== 'doctor') {
-      // For demo buttons, we'll just show the dashboard immediately, 
-      // but real auth will trigger onAuthStateChange which checks quiz status.
-      if (r === 'free' || r === 'paid') setNeedsQuiz(true); // Demo mode forces quiz if not logged in
+    if (session?.user && role !== 'guest' && role !== 'doctor') {
+      supabase.from('profiles').select('prakriti_type').eq('id', session.user.id).single()
+        .then(({ data }) => {
+          setNeedsQuiz(!data?.prakriti_type);
+        });
+    } else {
+      setNeedsQuiz(false);
     }
-    navigate('/dashboard?page=overview');
-    setActivePage('overview');
-  };
+  }, [session, role]);
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
-    setRole('guest');
+    await signOut();
     navigate('/');
   };
 
-  // Avoid a flash of the landing page while we check for an existing session.
-  if (checkingSession) {
+  if (loading) {
     return (
       <div style={{
         display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -100,47 +51,33 @@ function App() {
     );
   }
 
-  if (path.startsWith('/dashboard')) {
+  const DashboardWrapper = () => {
+    if (!session) return <Navigate to="/login" replace />;
+    
     if (needsQuiz) {
       return (
-        <>
-          <div className="ambient-orbs">
-            <div className="orb orb-1"></div>
-            <div className="orb orb-2"></div>
-            <div className="orb orb-3"></div>
-          </div>
-          <PrakritiQuiz 
-            role={role} 
-            onComplete={() => {
-              setNeedsQuiz(false);
-              navigate('/dashboard');
-            }} 
-          />
-          <FloatingChat />
-        </>
+        <PrakritiQuiz 
+          role={role} 
+          onComplete={() => {
+            setNeedsQuiz(false);
+            navigate('/dashboard');
+          }} 
+        />
       );
     }
-
+    
     return (
-      <>
-        <div className="ambient-orbs">
-          <div className="orb orb-1"></div>
-          <div className="orb orb-2"></div>
-          <div className="orb orb-3"></div>
-        </div>
-        <Dashboard
-          role={role}
-          activePage={activePage}
-          onPageChange={(p) => {
-            setActivePage(p);
-            window.history.pushState({}, '', `/dashboard?page=${p}`);
-          }}
-          onLogout={handleLogout}
-        />
-        <FloatingChat />
-      </>
+      <Dashboard
+        role={role}
+        activePage={activePage}
+        onPageChange={(p) => {
+          setActivePage(p);
+          navigate(`/dashboard?page=${p}`, { replace: true });
+        }}
+        onLogout={handleLogout}
+      />
     );
-  }
+  };
 
   return (
     <>
@@ -149,13 +86,13 @@ function App() {
         <div className="orb orb-2"></div>
         <div className="orb orb-3"></div>
       </div>
-      <LandingPage onOpenAuth={() => setAuthOpen(true)} />
-      {authOpen && (
-        <AuthModal
-          onClose={() => setAuthOpen(false)}
-          onLogin={handleLogin}
-        />
-      )}
+      <Routes>
+        <Route path="/" element={<LandingPage />} />
+        <Route path="/login" element={<SignIn />} />
+        <Route path="/signup" element={<SignUp />} />
+        <Route path="/dashboard" element={<DashboardWrapper />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
       <FloatingChat />
     </>
   );
