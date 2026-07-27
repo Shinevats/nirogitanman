@@ -19,7 +19,7 @@ Context about the user: ${context || 'None'}`;
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        system_instruction: { parts: [{ text: systemInstruction }] },
+        systemInstruction: { parts: [{ text: systemInstruction }] },
         contents: [{ parts: [{ text: prompt }] }],
         generationConfig: { temperature: 0.7 }
       })
@@ -33,8 +33,8 @@ Context about the user: ${context || 'None'}`;
     }
 
     return data.candidates?.[0]?.content?.parts?.[0]?.text || "I am sorry, I couldn't generate a response right now.";
-  } catch (error) {
+  } catch (error: any) {
     console.error("Backend Chat Error:", error);
-    return "I encountered an error connecting to the AI backend service. Please try again later.";
+    return "API Error: " + (error.message || JSON.stringify(error)) + " (Please screenshot this exact message)";
   }
 }
