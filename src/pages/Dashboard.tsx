@@ -20,7 +20,7 @@ interface Props {
 }
 
 /* ── OVERVIEW PAGE ── */
-const OverviewPage: React.FC<{role: UserRole}> = ({ role }) => {
+const OverviewPage: React.FC<{role: UserRole, onPageChange: (p: string) => void}> = ({ role, onPageChange }) => {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [statsData, setStatsData] = useState({ consults: 0, daysActive: 1 });
 
@@ -73,7 +73,7 @@ const OverviewPage: React.FC<{role: UserRole}> = ({ role }) => {
               : 'Your personalised health overview'}
           </p>
         </div>
-        <button className="btn btn-primary">
+        <button className="btn btn-primary" onClick={() => onPageChange('consultations')}>
           {role === 'doctor' ? <><Plus size={16}/> New Consultation</> : <><Plus size={16}/> Book Consultation</>}
         </button>
       </div>
@@ -950,7 +950,7 @@ const Dashboard: React.FC<Props> = ({ role, activePage, onPageChange, onLogout }
 
   const renderPage = () => {
     switch (activePage) {
-      case 'overview': return <OverviewPage role={role} />;
+      case 'overview': return <OverviewPage role={role} onPageChange={onPageChange} />;
       case 'consultations': return <ConsultationsPage role={role} />;
       case 'chatbot': return <ChatbotPage />;
       case 'diet': 
@@ -985,7 +985,7 @@ const Dashboard: React.FC<Props> = ({ role, activePage, onPageChange, onLogout }
       case 'resources': return <ResourcesPage />;
       case 'patients': return <PatientsPage />;
       case 'settings': return <SettingsPage role={role} onUpgrade={() => onPageChange('settings')} />;
-      default: return <OverviewPage role={role} />;
+      default: return <OverviewPage role={role} onPageChange={onPageChange} />;
     }
   };
 

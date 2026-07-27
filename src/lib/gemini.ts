@@ -1,19 +1,40 @@
-import { supabase } from './supabaseClient';
+
 
 export async function askGemini(prompt: string, context?: string): Promise<string> {
   try {
-    const { data, error } = await supabase.functions.invoke('chat', {
-      body: { prompt, context }
-    });
-
-    if (error) {
-      console.error("Supabase Edge Function Error:", error);
-      throw error;
+    const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
+    if (!apiKey) {
+      console.error("Missing VITE_GEMINI_API_KEY in environment");
+      return "I encountered an error connecting to the AI backend service. Please ensure VITE_GEMINI_API_KEY is added to your Vercel project environment variables.";
     }
 
-    return data?.text || 'I am sorry, I could not generate a response right now.';
+    const systemInstruction = `You are NirogiBot, an AI wellness companion for an app called NirogiTanman.
+You specialize in Ayurveda, holistic health, and modern wellness.
+Always be supportive, concise, and provide Ayurvedic context when possible.
+CRITICAL INSTRUCTION: When giving health, diet, or herb advice, you MUST cite your sources to build trust. Phrase your answers with evidence, e.g., "According to clinical studies published in PubMed..." or "As validated by the Ministry of AYUSH...". 
+If a user asks about serious medical conditions, always advise them to consult a qualified doctor.
+Context about the user: ${context || 'None'}`;
+
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        system_instruction: { parts: { text: systemInstruction } },
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.7 }
+      })
+    });
+
+    const data = await res.json();
+    
+    if (!res.ok) {
+       console.error("Gemini API Error:", data);
+       throw new Error(data.error?.message || "Error from Gemini API");
+    }
+
+    return data.candidates?.[0]?.content?.parts?.[0]?.text || "I am sorry, I couldn't generate a response right now.";
   } catch (error) {
     console.error("Backend Chat Error:", error);
-    return "I encountered an error connecting to the AI backend service. Please ensure the backend is running.";
+    return "I encountered an error connecting to the AI backend service. Please try again later.";
   }
 }
